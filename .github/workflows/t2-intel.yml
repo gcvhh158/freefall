@@ -1,0 +1,69 @@
+name: t2-intel
+
+# Manual-only verification on Apple silicon and Intel macOS runners.
+# No secrets are used; the token is read-only and is not persisted by checkout.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: t2-intel-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: never
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  PYTHONDONTWRITEBYTECODE: "1"
+  RUST_TOOLCHAIN: "1.98.1"
+  # Force cryptography to build from source (Intel macOS has no wheel for
+  # current releases) and link OpenSSL statically, on both architectures.
+  # pip and uv spell the no-binary knob differently; set both so whichever
+  # installer the Makefile/scripts pick up honours it.
+  PIP_NO_BINARY: cryptography
+  UV_NO_BINARY_PACKAGE: cryptography
+  OPENSSL_STATIC: "1"
+
+jobs:
+  test-and-app:
+    name: make test/app (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - macos-15
+          - macos-15-intel
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Rust toolchain (pinned, for the cryptography source build)
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update
+          rustup default "$RUST_TOOLCHAIN"
+
+      - name: Install OpenSSL 3 and export static-link settings
+        run: |
+          brew install openssl@3
+          echo "OPENSSL_DIR=$(brew --prefix openssl@3)" >> "$GITHUB_ENV"
+          echo "OPENSSL_STATIC=1" >> "$GITHUB_ENV"
+          uname -m
+          python3 --version
+          rustc --version
+          cargo --version
+
+      - name: Run tests
+        run: make test
+
+      - name: Build app
+        run: make app
