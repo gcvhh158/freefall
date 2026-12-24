@@ -1,0 +1,28 @@
+name: t2-intel-only
+
+on:
+  push:
+    branches: [t2-intel]
+    paths:
+      - tests/test_gate_backtracking.py
+      - .github/workflows/t2-intel-only.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  gate-backtracking:
+    name: gate backtracking (macos-15-intel)
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    env:
+      GATE_CAP_MS: "50"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked --group dev
+      - run: uv run pytest tests/test_gate_backtracking.py -v
